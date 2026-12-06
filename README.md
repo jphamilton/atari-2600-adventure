@@ -22,4 +22,6 @@ dotnet test src/Adventure.Core.Tests
 | Enter | Reset |
 | Tab | Select |
 
+Alt+Enter toggles fullscreen. The window can also be resized or maximized. The 160×97 picture stays square and the rest of the screen is black.
+
 Select on the number room cycles games 1, 2, and 3. Select anywhere else returns to that screen. Reset during play drops you in the yellow castle and leaves objects where they are. Reset after a win reloads the title.

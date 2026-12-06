@@ -7,25 +7,33 @@ namespace Adventure.Game;
 
 public sealed class AdventureGame : Microsoft.Xna.Framework.Game
 {
-    private const int Scale = 4;
+    private const int Scale = 1;
+    private const int WindowScale = 4;
 
     private readonly GraphicsDeviceManager _graphics;
     private readonly GameWorld _world;
     private SpriteBatch _sprites = null!;
     private Texture2D _pixel = null!;
+    private RenderTarget2D _frame = null!;
     private TiaAudio _audio = null!;
     private int _titledRoom = -1;
     private bool _resetDown;
     private bool _selectDown;
+    private bool _fullscreenDown;
+    private bool _suppressReset;
+    private bool _applyingDisplay;
 
     public AdventureGame()
     {
         _graphics = new GraphicsDeviceManager(this);
-        _graphics.PreferredBackBufferWidth = MapGeometry.PixelWidth * Scale;
-        _graphics.PreferredBackBufferHeight = MapGeometry.VisibleHeight * Scale;
+        _graphics.HardwareModeSwitch = false;
+        _graphics.PreferredBackBufferWidth = MapGeometry.PixelWidth * WindowScale;
+        _graphics.PreferredBackBufferHeight = MapGeometry.VisibleHeight * WindowScale;
         IsFixedTimeStep = true;
         TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
         IsMouseVisible = true;
+        Window.AllowUserResizing = true;
+        Window.ClientSizeChanged += OnClientSizeChanged;
         Window.Title = "Adventure";
         _world = ScenarioFile.LoadWorld();
     }
@@ -35,11 +43,13 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
         _sprites = new SpriteBatch(GraphicsDevice);
         _pixel = new Texture2D(GraphicsDevice, 1, 1);
         _pixel.SetData([Color.White]);
+        _frame = new RenderTarget2D(GraphicsDevice, MapGeometry.PixelWidth, MapGeometry.VisibleHeight);
         _audio = new TiaAudio();
     }
 
     protected override void UnloadContent()
     {
+        _frame.Dispose();
         _audio.Dispose();
         base.UnloadContent();
     }
@@ -53,7 +63,22 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
             return;
         }
 
-        var resetDown = keyboard.IsKeyDown(Keys.Enter);
+        var enterDown = keyboard.IsKeyDown(Keys.Enter);
+        var altDown = keyboard.IsKeyDown(Keys.LeftAlt) || keyboard.IsKeyDown(Keys.RightAlt);
+        var fullscreenDown = altDown && enterDown;
+        if (fullscreenDown && !_fullscreenDown)
+        {
+            ToggleFullscreen();
+            _suppressReset = true;
+        }
+
+        _fullscreenDown = fullscreenDown;
+        if (!enterDown)
+        {
+            _suppressReset = false;
+        }
+
+        var resetDown = enterDown && !altDown && !_suppressReset;
         var selectDown = keyboard.IsKeyDown(Keys.Tab);
         if (resetDown && !_resetDown)
         {
@@ -111,6 +136,20 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
     }
 
     protected override void Draw(GameTime gameTime)
+    {
+        GraphicsDevice.SetRenderTarget(_frame);
+        DrawPlayfield();
+        GraphicsDevice.SetRenderTarget(null);
+
+        GraphicsDevice.Clear(Color.Black);
+        _sprites.Begin(samplerState: SamplerState.PointClamp);
+        _sprites.Draw(_frame, Letterbox(_frame.Width, _frame.Height), Color.White);
+        _sprites.End();
+
+        base.Draw(gameTime);
+    }
+
+    private void DrawPlayfield()
     {
         var room = _world.CurrentRoom;
         GraphicsDevice.Clear(AtariColor(0x08));
@@ -184,8 +223,65 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
 
         DrawMarker(_world.Player.X, _world.Player.Y, AtariColor(room.Color));
         _sprites.End();
+    }
 
-        base.Draw(gameTime);
+    private Rectangle Letterbox(int frameWidth, int frameHeight)
+    {
+        var backWidth = GraphicsDevice.PresentationParameters.BackBufferWidth;
+        var backHeight = GraphicsDevice.PresentationParameters.BackBufferHeight;
+        var scale = Math.Max(1, Math.Min(backWidth / frameWidth, backHeight / frameHeight));
+        var width = frameWidth * scale;
+        var height = frameHeight * scale;
+        return new Rectangle((backWidth - width) / 2, (backHeight - height) / 2, width, height);
+    }
+
+    private void ToggleFullscreen()
+    {
+        _graphics.IsFullScreen = !_graphics.IsFullScreen;
+        if (_graphics.IsFullScreen)
+        {
+            var mode = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+            _graphics.PreferredBackBufferWidth = mode.Width;
+            _graphics.PreferredBackBufferHeight = mode.Height;
+        }
+        else
+        {
+            _graphics.PreferredBackBufferWidth = MapGeometry.PixelWidth * WindowScale;
+            _graphics.PreferredBackBufferHeight = MapGeometry.VisibleHeight * WindowScale;
+        }
+
+        ApplyDisplay();
+    }
+
+    private void OnClientSizeChanged(object? sender, EventArgs e)
+    {
+        if (_applyingDisplay || _graphics.IsFullScreen)
+        {
+            return;
+        }
+
+        var width = Window.ClientBounds.Width;
+        var height = Window.ClientBounds.Height;
+        if (width < 1 || height < 1)
+        {
+            return;
+        }
+
+        if (width == _graphics.PreferredBackBufferWidth && height == _graphics.PreferredBackBufferHeight)
+        {
+            return;
+        }
+
+        _graphics.PreferredBackBufferWidth = width;
+        _graphics.PreferredBackBufferHeight = height;
+        ApplyDisplay();
+    }
+
+    private void ApplyDisplay()
+    {
+        _applyingDisplay = true;
+        _graphics.ApplyChanges();
+        _applyingDisplay = false;
     }
 
     private void DrawMarker(int x, int y, Color color)
