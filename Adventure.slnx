@@ -4,6 +4,7 @@
     <File Path=".gitignore" />
     <File Path="adventure.asm" />
     <File Path="README.md" />
+    <File Path="src/Adventure.Game/scenario.json" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Adventure.Core/Adventure.Core.csproj" />

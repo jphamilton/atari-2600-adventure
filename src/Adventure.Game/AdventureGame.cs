@@ -25,10 +25,12 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
 
     public AdventureGame()
     {
-        _graphics = new GraphicsDeviceManager(this);
-        _graphics.HardwareModeSwitch = false;
-        _graphics.PreferredBackBufferWidth = MapGeometry.PixelWidth * WindowScale;
-        _graphics.PreferredBackBufferHeight = MapGeometry.VisibleHeight * WindowScale;
+        _graphics = new GraphicsDeviceManager(this)
+        {
+            HardwareModeSwitch = false,
+            PreferredBackBufferWidth = MapGeometry.PixelWidth * WindowScale,
+            PreferredBackBufferHeight = MapGeometry.VisibleHeight * WindowScale
+        };
         IsFixedTimeStep = true;
         TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
         IsMouseVisible = true;
@@ -160,7 +162,7 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
             DrawBitmap(ObjectSprites.Surround, _world.SurroundX, _world.SurroundY, AtariColor(0x28), pixelScale: 4);
         }
 
-        var wall = AtariColor(_world.FanfareColor ?? room.Color);
+        var wall = AtariColor(_world.PlayfieldColor(room.Color));
         for (var row = 0; row < MapGeometry.Rows; row++)
         {
             for (var column = 0; column < MapGeometry.Columns; column++)
@@ -221,7 +223,7 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
             DrawBitmap(ObjectSprites.Author, 0x50 + MapGeometry.SpriteLeft(1), 0x69, AtariColor(_world.DisplayColor(0xCB)));
         }
 
-        DrawMarker(_world.Player.X, _world.Player.Y, AtariColor(room.Color));
+        DrawMarker(_world.Player.X, _world.Player.Y, wall);
         _sprites.End();
     }
 

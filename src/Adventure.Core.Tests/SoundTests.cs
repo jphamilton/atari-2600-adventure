@@ -140,6 +140,74 @@ public class SoundTests
         Assert.Equal(dragonX, dragon.X);
     }
 
+    [Fact]
+    public void TheFanfareEndsOnBlackThenReturnsToTheYellowCastle()
+    {
+        var world = WonInTheYellowCastleEntry();
+        StepUntilFanfareColor(world, 0x00);
+
+        Assert.False(world.Active);
+        Assert.Equal(0x12, world.Player.Room);
+        Assert.Equal(0x1A, world.CurrentRoom.Color);
+        Assert.Equal(0x00, world.PlayfieldColor(world.CurrentRoom.Color));
+
+        world.MovePlayer(Direction.None);
+
+        Assert.Null(world.FanfareColor);
+        Assert.Equal(0x12, world.Player.Room);
+        Assert.Equal(0x1A, world.PlayfieldColor(world.CurrentRoom.Color));
+
+        world.Select();
+
+        Assert.Equal(RoomCatalog.NumberRoom, world.Player.Room);
+        Assert.Equal(0x66, world.PlayfieldColor(world.CurrentRoom.Color));
+
+        world.Reset();
+        world.Reset();
+
+        Assert.Equal(RoomCatalog.YellowCastle, world.Player.Room);
+        Assert.Equal(0x1A, world.PlayfieldColor(world.CurrentRoom.Color));
+    }
+
+    [Fact]
+    public void SelectDuringTheFanfareShowsTheNumberRoomAndKeepsTheNote()
+    {
+        var world = WonInTheYellowCastleEntry();
+        world.MovePlayer(Direction.None);
+
+        Assert.NotEqual(0, world.Audv);
+
+        world.Select();
+
+        Assert.Equal(RoomCatalog.NumberRoom, world.Player.Room);
+        Assert.Equal(0x66, world.PlayfieldColor(world.CurrentRoom.Color));
+        Assert.NotEqual(0, world.Audv);
+    }
+
+    private static GameWorld WonInTheYellowCastleEntry()
+    {
+        var world = new GameWorld();
+        world.Player.Room = 0x12;
+        Item(world, ObjectIds.Chalice).Room = 0x12;
+        world.MovePlayer(Direction.None);
+        Assert.False(world.Active);
+        return world;
+    }
+
+    private static void StepUntilFanfareColor(GameWorld world, byte color)
+    {
+        for (var i = 0; i < 300; i++)
+        {
+            world.MovePlayer(Direction.None);
+            if (world.FanfareColor == color)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException($"Fanfare color {color:X2} was not stored.");
+    }
+
     private static void HearDragon(GameWorld world)
     {
         world.MovePlayer(Direction.None);

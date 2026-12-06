@@ -95,6 +95,9 @@ public sealed class GameWorld
 
     public byte? FanfareColor { get; private set; }
 
+    public byte PlayfieldColor(byte roomColor) =>
+        !Active && FanfareColor is byte fanfare ? fanfare : roomColor;
+
     public bool HasSurround { get; private set; }
 
     public int SurroundX { get; private set; }
@@ -945,6 +948,7 @@ public sealed class GameWorld
 
     private void AdvanceSound()
     {
+        FanfareColor = null;
         if (_noiseCount == 0)
         {
             Audv = 0;
