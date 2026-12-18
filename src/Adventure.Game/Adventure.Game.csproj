@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>Adventure.Game</RootNamespace>
+    <Authors>$(AssemblyName)</Authors>
+    <AssemblyName>Adventure</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
