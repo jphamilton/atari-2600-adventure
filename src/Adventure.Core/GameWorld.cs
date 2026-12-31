@@ -25,6 +25,8 @@ public sealed class GameWorld
     private Direction _heldDirection;
     private Direction _stick;
     private bool _stepBlocked;
+    private int _surroundRoom;
+    private int _lastSlotted;
     private int _savedRoom;
     private int _savedX;
     private int _savedY;
@@ -98,6 +100,18 @@ public sealed class GameWorld
     public byte PlayfieldColor(byte roomColor) =>
         !Active && FanfareColor is byte fanfare ? fanfare : roomColor;
 
+    /// <summary>
+    /// The two objects the 2600 would be displaying. With three or more in the room they rotate.
+    /// Everything is still drawn, but only these two block the player and color the thin walls.
+    /// </summary>
+    public int FirstSlot { get; private set; } = ObjectIds.None;
+
+    public int SecondSlot { get; private set; } = ObjectIds.None;
+
+    public byte LeftThinWallColor => DisplayColor(SlotColor(FirstSlot));
+
+    public byte RightThinWallColor => DisplayColor(SlotColor(SecondSlot));
+
     public bool HasSurround { get; private set; }
 
     public int SurroundX { get; private set; }
@@ -145,6 +159,7 @@ public sealed class GameWorld
         Player.Room = RoomCatalog.YellowCastle;
         Player.X = StartX;
         Player.Y = StartY;
+        SettleBall();
         Find(ObjectIds.RedDragon).State = DragonChase;
         Find(ObjectIds.YellowDragon).State = DragonChase;
         Find(ObjectIds.GreenDragon).State = DragonChase;
@@ -193,6 +208,7 @@ public sealed class GameWorld
             CountsInput = true;
             RunsPortals = false;
             AdvanceSound();
+            FillSlots();
             return;
         }
 
@@ -225,6 +241,13 @@ public sealed class GameWorld
         {
             HoldCargo(Find(ObjectIds.Bat));
         }
+
+        if (phase == 0)
+        {
+            FillSlots();
+        }
+
+        LatchCollision();
     }
 
     public void MovePlayer(Direction direction, int pixels)
@@ -262,7 +285,22 @@ public sealed class GameWorld
             return;
         }
 
-        _stepBlocked = StepAndCollide(allowed, PlayerStep);
+        StepBall(allowed, PlayerStep);
+    }
+
+    // Stands in for the TIA collision latches: the next step reads what the last picture showed.
+    private void LatchCollision() =>
+        _stepBlocked = Blocks(Player.Room, Player.X, Player.Y)
+            || ClosedGateBlocks(Player.Room, Player.X, Player.Y)
+            || SlotBlocks(FirstSlot)
+            || SlotBlocks(SecondSlot);
+
+    // Makes the current position the one a collision falls back to.
+    private void SettleBall()
+    {
+        SaveBall();
+        _stepBlocked = false;
+        _stick = Direction.None;
     }
 
     private void SaveBall()
@@ -344,15 +382,10 @@ public sealed class GameWorld
         return false;
     }
 
-    private bool StepAndCollide(Direction direction, int pixels)
+    private void StepBall(Direction direction, int pixels)
     {
         var dx = Axis(direction, horizontal: true);
         var dy = Axis(direction, horizontal: false);
-        if (dx == 0 && dy == 0)
-        {
-            return false;
-        }
-
         for (var step = 0; step < pixels; step++)
         {
             Player.X += dx;
@@ -364,7 +397,6 @@ public sealed class GameWorld
         }
 
         FollowCarried();
-        return Blocks(Player.Room, Player.X, Player.Y) || ClosedGateBlocks(Player.Room, Player.X, Player.Y);
     }
 
     private static int Axis(Direction direction, bool horizontal)
@@ -401,6 +433,12 @@ public sealed class GameWorld
 
     public void ResolveCarry(bool buttonDown)
     {
+        if (!Active)
+        {
+            _buttonDown = buttonDown;
+            return;
+        }
+
         if (buttonDown && !_buttonDown && _carried is not null)
         {
             _carried = null;
@@ -526,12 +564,12 @@ public sealed class GameWorld
         var left = x - MapGeometry.BallLeftOfCoordinate;
         for (var pixel = left; pixel < left + MapGeometry.BallWidth; pixel++)
         {
-            if (room.LeftThinWall && pixel == MapGeometry.LeftThinX - MapGeometry.BallLeftOfCoordinate)
+            if (room.LeftThinWall && OnThinWall(pixel, MapGeometry.LeftThinX))
             {
                 return true;
             }
 
-            if (room.RightThinWall && pixel == MapGeometry.RightThinX - MapGeometry.BallLeftOfCoordinate && !DotSharesRoom(roomId))
+            if (room.RightThinWall && OnThinWall(pixel, MapGeometry.RightThinX) && !DotOpensWall(roomId))
             {
                 return true;
             }
@@ -664,6 +702,8 @@ public sealed class GameWorld
                 }
             }
         }
+
+        LatchCollision();
     }
 
     private bool ClosedGateBlocks(int room, int x, int y)
@@ -794,7 +834,98 @@ public sealed class GameWorld
     private const int SecretRoom = 0x1E;
     private const int InvisibleRoom = 0x08;
 
-    private bool DotSharesRoom(int roomId) => Find(ObjectIds.Dot).Room == roomId;
+    private const byte SurroundColor = 0x28;
+    private const byte NumberColor = 0xC8;
+    private const byte AuthorColor = 0xCB;
+    private const int AuthorX = 0x50;
+    private const int AuthorY = 0x69;
+
+    // The cartridge ignores the right thin wall only while the dot is the second displayed object,
+    // so the dot needs company in the room.
+    private bool DotOpensWall(int roomId) =>
+        SecondSlot == ObjectIds.Dot && Find(ObjectIds.Dot).Room == roomId;
+
+    private static bool OnThinWall(int pixel, int wallX)
+    {
+        var left = wallX - MapGeometry.BallLeftOfCoordinate;
+        return pixel >= left && pixel < left + MapGeometry.ThinWallWidth;
+    }
+
+    // CacheObjects: carry on from the last object found and take the next two in the room.
+    private void FillSlots()
+    {
+        var first = ObjectIds.None;
+        var second = ObjectIds.None;
+        var id = _lastSlotted;
+        do
+        {
+            id += ObjectIds.Stride;
+            if (id >= ObjectIds.None)
+            {
+                id = ObjectIds.Surround;
+            }
+
+            if (RoomOf(id) != Player.Room)
+            {
+                continue;
+            }
+
+            if (first != ObjectIds.None)
+            {
+                second = id;
+                break;
+            }
+
+            first = id;
+        }
+        while (id != _lastSlotted);
+
+        _lastSlotted = id;
+
+        // The surround, and otherwise the bridge, is always displayed second.
+        if (first == ObjectIds.Surround || (first == ObjectIds.Bridge && second != ObjectIds.Surround))
+        {
+            (first, second) = (second, first);
+        }
+
+        FirstSlot = first;
+        SecondSlot = second;
+    }
+
+    private int RoomOf(int id) => id switch
+    {
+        ObjectIds.Surround => _surroundRoom,
+        ObjectIds.Author => SecretRoom,
+        ObjectIds.Number => RoomCatalog.NumberRoom,
+        _ => Find(id).Room,
+    };
+
+    private byte SlotColor(int id) => id switch
+    {
+        ObjectIds.None => 0x00,
+        ObjectIds.Surround => SurroundColor,
+        ObjectIds.Author => AuthorColor,
+        ObjectIds.Number => NumberColor,
+        _ => Find(id).Color,
+    };
+
+    private bool SlotBlocks(int id)
+    {
+        switch (id)
+        {
+            case ObjectIds.None:
+            case ObjectIds.Surround:
+            case ObjectIds.Number:
+                return false;
+            case ObjectIds.Author:
+                return Player.Room == SecretRoom
+                    && ObjectSprites.MarkerOverlaps(ObjectSprites.Author, AuthorX, AuthorY, 1, Player.X, Player.Y);
+            default:
+                // A closed gate always blocks, and an open one carries the player through instead.
+                var item = Find(id);
+                return item.Kind != ObjectKind.Portcullis && Touches(item);
+        }
+    }
 
     private void PlaceSurround()
     {
@@ -815,6 +946,7 @@ public sealed class GameWorld
         }
 
         HasSurround = true;
+        _surroundRoom = Player.Room;
         SurroundX = x;
         SurroundY = (Player.Y + 0x0E) & 0xFF;
     }
@@ -829,6 +961,7 @@ public sealed class GameWorld
 
         Player.Room = RoomCatalog.NumberRoom;
         Player.Y = 0;
+        SettleBall();
         Active = true;
         BatFedUp = 0;
         BatCargo = ObjectIds.None;
@@ -856,6 +989,7 @@ public sealed class GameWorld
         Player.Room = setup.PlayerRoom;
         Player.X = setup.PlayerX;
         Player.Y = setup.PlayerY;
+        SettleBall();
         Active = true;
         foreach (var patch in setup.Objects)
         {
@@ -1013,8 +1147,8 @@ public sealed class GameWorld
             if (Touches(dragon))
             {
                 dragon.State = RoarState();
-                dragon.X = Player.X;
-                dragon.Y = Player.Y;
+                dragon.X = _savedX;
+                dragon.Y = _savedY;
                 StartNoise(NoiseRoar, NoiseDragon);
             }
 
@@ -1301,6 +1435,7 @@ public sealed class GameWorld
         Player.Room = dragon.Room;
         Player.X = (dragon.X + EatenOffsetX) & 0xFF;
         Player.Y = (dragon.Y - EatenOffsetY) & 0xFF;
+        SaveBall();
         FollowCarried();
     }
 

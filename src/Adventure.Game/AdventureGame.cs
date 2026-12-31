@@ -186,12 +186,12 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
 
         if (room.LeftThinWall)
         {
-            DrawThinWall(MapGeometry.LeftThinX, wall);
+            DrawThinWall(MapGeometry.LeftThinX, AtariColor(_world.LeftThinWallColor));
         }
 
         if (room.RightThinWall)
         {
-            DrawThinWall(MapGeometry.RightThinX, wall);
+            DrawThinWall(MapGeometry.RightThinX, AtariColor(_world.RightThinWallColor));
         }
 
         foreach (var item in _world.Objects)
@@ -354,7 +354,11 @@ public sealed class AdventureGame : Microsoft.Xna.Framework.Game
     {
         _sprites.Draw(
             _pixel,
-            new Rectangle((x - MapGeometry.BallLeftOfCoordinate) * Scale, 0, Scale, MapGeometry.VisibleHeight * Scale),
+            new Rectangle(
+                (x - MapGeometry.BallLeftOfCoordinate) * Scale,
+                0,
+                MapGeometry.ThinWallWidth * Scale,
+                MapGeometry.VisibleHeight * Scale),
             color);
     }
 

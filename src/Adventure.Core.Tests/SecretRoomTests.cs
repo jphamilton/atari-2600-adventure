@@ -20,7 +20,7 @@ public class SecretRoomTests
     }
 
     [Fact]
-    public void MovingTheDotOpensTheSecretRoom()
+    public void TheDotOpensTheSecretRoomOnlyWithASecondObject()
     {
         var world = new GameWorld();
         var dot = Item(world, ObjectIds.Dot);
@@ -34,8 +34,21 @@ public class SecretRoomTests
         Assert.Equal(0x92, world.Player.X);
 
         dot.Room = 0x03;
+        world.MovePlayer(Direction.None);
         world.MovePlayer(Direction.Right, 200);
 
+        Assert.Equal(ObjectIds.Dot, world.FirstSlot);
+        Assert.Equal(0x03, world.Player.Room);
+
+        Item(world, ObjectIds.Sword).Room = 0x03;
+        for (var i = 0; i < 3; i++)
+        {
+            world.MovePlayer(Direction.None);
+        }
+
+        world.MovePlayer(Direction.Right, 200);
+
+        Assert.Equal(ObjectIds.Dot, world.SecondSlot);
         Assert.Equal(0x1E, world.Player.Room);
         Assert.Equal(0x03, world.Player.X);
     }

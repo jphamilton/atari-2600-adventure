@@ -16,6 +16,7 @@ public static class MapGeometry
     public const int ScreenTop = 0x70;
     public const int LeftThinX = 0x0D;
     public const int RightThinX = 0x96;
+    public const int ThinWallWidth = 2;
 
     public const int TopEdge = 0x6A;
     public const int BottomEdge = 0x0D;
